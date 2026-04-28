@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DV Marker Player</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #141414;
+      color: #d0d0d0;
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Mono', 'Fira Code', 'Courier New', monospace;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* ── Header ─────────────────────────────────────── */
+    #header {
+      background: #0d0d0d;
+      border-bottom: 1px solid #252525;
+      padding: 6px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+      height: 38px;
+    }
+
+    .logo {
+      color: #ff8c00;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 2px;
+    }
+
+    .h-divider {
+      width: 1px;
+      height: 20px;
+      background: #2a2a2a;
+      flex-shrink: 0;
+    }
+
+    .file-btn {
+      background: #1c1c1c;
+      border: 1px solid #353535;
+      color: #999;
+      padding: 3px 10px;
+      border-radius: 3px;
+      cursor: pointer;
+      font-size: 11px;
+      font-family: inherit;
+      transition: border-color 0.15s, color 0.15s;
+      flex-shrink: 0;
+    }
+    .file-btn:hover { border-color: #ff8c00; color: #fff; }
+
+    .file-status {
+      font-size: 11px;
+      color: #444;
+      max-width: 220px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .file-status.loaded { color: #ff8c00; }
+
+    #event-badge {
+      margin-left: auto;
+      background: rgba(255, 140, 0, 0.12);
+      border: 1px solid rgba(255, 140, 0, 0.3);
+      color: #ff8c00;
+      font-size: 10px;
+      padding: 2px 9px;
+      border-radius: 10px;
+      display: none;
+    }
+
+    /* ── Video ──────────────────────────────────────── */
+    #video-wrapper {
+      flex: 1;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    #video {
+      max-width: 100%;
+      max-height: 100%;
+      display: block;
+    }
+
+    /* Orange event-start line at the top of the video frame */
+    #event-flash {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: #ff8c00;
+      box-shadow: 0 0 10px 1px rgba(255, 140, 0, 0.7);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 10;
+      transition: opacity 0.04s ease;
+    }
+
+    #no-video-msg {
+      position: absolute;
+      text-align: center;
+      color: #333;
+      pointer-events: none;
+    }
+    #no-video-msg .icon { font-size: 52px; display: block; margin-bottom: 10px; }
+    #no-video-msg p { font-size: 13px; line-height: 1.8; }
+    #no-video-msg kbd {
+      background: #1e1e1e;
+      border: 1px solid #333;
+      border-radius: 3px;
+      padding: 1px 6px;
+      font-size: 11px;
+      color: #555;
+    }
+
+    /* ── Timeline ───────────────────────────────────── */
+    #timeline-section {
+      background: #0d0d0d;
+      padding: 8px 14px 0 14px;
+      flex-shrink: 0;
+    }
+
+    #timeline-wrap {
+      position: relative;
+      height: 48px;
+      cursor: crosshair;
+    }
+
+    #timeline-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      border-radius: 4px;
+    }
+
+    #scrubber-head {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: #fff;
+      pointer-events: none;
+      transform: translateX(-50%);
+      will-change: left;
+    }
+    #scrubber-head::before {
+      content: '';
+      position: absolute;
+      top: -3px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 9px;
+      height: 9px;
+      background: #fff;
+      border-radius: 50%;
+    }
+
+    /* Timeline hover tooltip */
+    #tl-tooltip {
+      position: absolute;
+      bottom: calc(100% + 6px);
+      background: #1e1e1e;
+      border: 1px solid #3a3a3a;
+      color: #ccc;
+      font-size: 10px;
+      padding: 3px 7px;
+      border-radius: 3px;
+      pointer-events: none;
+      white-space: nowrap;
+      transform: translateX(-50%);
+      display: none;
+    }
+
+    /* ── Controls ───────────────────────────────────── */
+    #controls {
+      background: #0d0d0d;
+      border-top: 1px solid #1c1c1c;
+      padding: 6px 14px 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    #play-btn {
+      width: 32px;
+      height: 32px;
+      background: #ff8c00;
+      border: none;
+      border-radius: 50%;
+      cursor: pointer;
+      color: #000;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: background 0.1s;
+      line-height: 1;
+    }
+    #play-btn:hover { background: #ffaa33; }
+
+    .nav-btn {
+      background: #1a1a1a;
+      border: 1px solid #2e2e2e;
+      color: #777;
+      width: 30px;
+      height: 30px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: border-color 0.12s, color 0.12s;
+      flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: #ff8c00; color: #ff8c00; }
+
+    .c-divider {
+      width: 1px;
+      height: 22px;
+      background: #222;
+      flex-shrink: 0;
+    }
+
+    #timecode {
+      font-size: 15px;
+      letter-spacing: 1.5px;
+      color: #e8e8e8;
+      min-width: 116px;
+      flex-shrink: 0;
+    }
+
+    #frame-info {
+      font-size: 11px;
+      color: #4a4a4a;
+      min-width: 64px;
+      flex-shrink: 0;
+    }
+
+    .speed-group {
+      display: flex;
+      gap: 3px;
+    }
+
+    .spd-btn {
+      background: #191919;
+      border: 1px solid #2a2a2a;
+      color: #555;
+      padding: 3px 8px;
+      border-radius: 3px;
+      cursor: pointer;
+      font-size: 10px;
+      font-family: inherit;
+      transition: all 0.1s;
+    }
+    .spd-btn:hover { color: #bbb; border-color: #3a3a3a; }
+    .spd-btn.active {
+      background: rgba(255, 140, 0, 0.15);
+      border-color: #ff8c00;
+      color: #ff8c00;
+    }
+
+    #event-info {
+      margin-left: auto;
+      font-size: 10px;
+      color: #444;
+      text-align: right;
+      min-width: 160px;
+    }
+    #event-info em { font-style: normal; color: #ff8c00; }
+  </style>
+</head>
+<body>
+
+<!-- Hidden file inputs -->
+<input type="file" id="video-file" accept="video/*" style="display:none">
+<input type="file" id="xml-file" accept=".xml" style="display:none">
+
+<!-- Header -->
+<div id="header">
+  <span class="logo">DV MARKER</span>
+  <div class="h-divider"></div>
+  <button class="file-btn" id="load-video-btn">Load Video</button>
+  <span class="file-status" id="video-name">No video loaded</span>
+  <div class="h-divider"></div>
+  <button class="file-btn" id="load-xml-btn">Load XML</button>
+  <span class="file-status" id="xml-name">No XML loaded</span>
+  <div id="event-badge">0 events</div>
+</div>
+
+<!-- Video -->
+<div id="video-wrapper">
+  <div id="no-video-msg">
+    <span class="icon">▶</span>
+    <p>Click <kbd>Load Video</kbd> to open a video file</p>
+    <p style="margin-top:6px;font-size:11px;">Then load a Dolby Vision XML to add event markers</p>
+  </div>
+  <video id="video" preload="metadata"></video>
+  <div id="event-flash"></div>
+</div>
+
+<!-- Timeline -->
+<div id="timeline-section">
+  <div id="timeline-wrap">
+    <canvas id="timeline-canvas"></canvas>
+    <div id="scrubber-head" style="left:0"></div>
+    <div id="tl-tooltip"></div>
+  </div>
+</div>
+
+<!-- Controls -->
+<div id="controls">
+  <button class="nav-btn" id="prev-btn" title="Previous event (,)">⏮</button>
+  <button id="play-btn" title="Play / Pause (Space)">▶</button>
+  <button class="nav-btn" id="next-btn" title="Next event (.)">⏭</button>
+  <div class="c-divider"></div>
+  <span id="timecode">00:00:00:00</span>
+  <span id="frame-info">F 0</span>
+  <div class="c-divider"></div>
+  <div class="speed-group">
+    <button class="spd-btn" data-speed="0.25">¼×</button>
+    <button class="spd-btn" data-speed="0.5">½×</button>
+    <button class="spd-btn active" data-speed="1">1×</button>
+    <button class="spd-btn" data-speed="2">2×</button>
+  </div>
+  <div id="event-info">—</div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+//  Elements
+// ─────────────────────────────────────────────────────────────────────────────
+const video        = document.getElementById('video');
+const canvas       = document.getElementById('timeline-canvas');
+const ctx          = canvas.getContext('2d');
+const scrubHead    = document.getElementById('scrubber-head');
+const eventFlash   = document.getElementById('event-flash');
+const playBtn      = document.getElementById('play-btn');
+const timecodeEl   = document.getElementById('timecode');
+const frameInfoEl  = document.getElementById('frame-info');
+const eventInfoEl  = document.getElementById('event-info');
+const eventBadge   = document.getElementById('event-badge');
+const tooltip      = document.getElementById('tl-tooltip');
+const noVideoMsg   = document.getElementById('no-video-msg');
+const tlWrap       = document.getElementById('timeline-wrap');
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  State
+// ─────────────────────────────────────────────────────────────────────────────
+let fps              = 24000 / 1001;   // 23.976…
+let events           = [];             // [{in, duration}, …]
+let totalFrames      = 0;
+let eventFrameSet    = new Set();      // O(1) lookup
+let sortedFrames     = [];             // sorted array for prev/next
+let isDragging       = false;
+let flashTimeout     = null;
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  XML Parsing
+// ─────────────────────────────────────────────────────────────────────────────
+function parseXML(text) {
+  const doc = new DOMParser().parseFromString(text, 'text/xml');
+
+  // EditRate
+  const erEls = doc.getElementsByTagName('EditRate');
+  if (erEls.length) {
+    const parts = erEls[0].textContent.trim().split(/\s+/).map(Number);
+    if (parts.length === 2 && parts[1]) fps = parts[0] / parts[1];
+  }
+
+  // Shots
+  const shots = doc.getElementsByTagName('Shot');
+  events = [];
+  totalFrames = 0;
+
+  for (const shot of shots) {
+    const recs = shot.getElementsByTagName('Record');
+    if (!recs.length) continue;
+    const inEl  = recs[0].getElementsByTagName('In')[0];
+    const durEl = recs[0].getElementsByTagName('Duration')[0];
+    if (!inEl || !durEl) continue;
+    const inFrame  = parseInt(inEl.textContent,  10);
+    const duration = parseInt(durEl.textContent, 10);
+    if (isNaN(inFrame) || isNaN(duration)) continue;
+    events.push({ in: inFrame, duration });
+    totalFrames = Math.max(totalFrames, inFrame + duration);
+  }
+
+  eventFrameSet = new Set(events.map(e => e.in));
+  sortedFrames  = [...eventFrameSet].sort((a, b) => a - b);
+  return events.length;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Timecode helpers
+// ─────────────────────────────────────────────────────────────────────────────
+function pad(n) { return String(n).padStart(2, '0'); }
+
+function toTC(seconds) {
+  if (!isFinite(seconds) || seconds < 0) return '00:00:00:00';
+  const nomFps   = Math.round(fps);
+  const totalF   = Math.round(seconds * fps);
+  const ff = totalF % nomFps;
+  const ss = Math.floor(totalF / nomFps) % 60;
+  const mm = Math.floor(totalF / (nomFps * 60)) % 60;
+  const hh = Math.floor(totalF / (nomFps * 3600));
+  return `${pad(hh)}:${pad(mm)}:${pad(ss)}:${pad(ff)}`;
+}
+
+function currentFrame() {
+  return Math.round(video.currentTime * fps);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Timeline drawing
+// ─────────────────────────────────────────────────────────────────────────────
+function resizeCanvas() {
+  const r = canvas.parentElement.getBoundingClientRect();
+  canvas.width  = Math.round(r.width);
+  canvas.height = Math.round(r.height);
+  drawTimeline();
+}
+
+function drawTimeline() {
+  const W = canvas.width, H = canvas.height;
+  if (!W || !H) return;
+
+  // Background
+  ctx.fillStyle = '#1a1a1a';
+  ctx.fillRect(0, 0, W, H);
+
+  // Played region
+  if (video.duration > 0) {
+    const prog = video.currentTime / video.duration;
+    ctx.fillStyle = '#232323';
+    ctx.fillRect(0, 0, prog * W, H);
+  }
+
+  // Time tick marks
+  if (video.duration > 0) {
+    const dur = video.duration;
+    // Minor: every 10 s
+    ctx.fillStyle = '#2c2c2c';
+    for (let t = 10; t < dur; t += 10) {
+      const x = Math.round((t / dur) * W);
+      ctx.fillRect(x, H - 8, 1, 8);
+    }
+    // Major: every 60 s
+    ctx.fillStyle = '#383838';
+    for (let t = 60; t < dur; t += 60) {
+      const x = Math.round((t / dur) * W);
+      ctx.fillRect(x, H - 16, 1, 16);
+    }
+  }
+
+  // Center baseline
+  ctx.fillStyle = '#242424';
+  ctx.fillRect(0, Math.floor(H / 2), W, 1);
+
+  // Event markers — orange vertical ticks
+  if (totalFrames > 0 && events.length > 0) {
+    ctx.fillStyle = 'rgba(255, 140, 0, 0.78)';
+    for (const ev of events) {
+      const x = Math.round((ev.in / totalFrames) * W);
+      ctx.fillRect(x, 0, 1, H);
+    }
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Playhead & display update
+// ─────────────────────────────────────────────────────────────────────────────
+function updateUI() {
+  if (!video.duration) return;
+
+  // Scrubber position
+  const prog = video.currentTime / video.duration;
+  scrubHead.style.left = `${prog * canvas.width}px`;
+
+  drawTimeline();
+
+  // Timecode + frame
+  timecodeEl.textContent = toTC(video.currentTime);
+  const frame = currentFrame();
+  frameInfoEl.textContent = `F ${frame.toLocaleString()}`;
+
+  // Current event info
+  const idx = findLastIndex(sortedFrames, f => f <= frame);
+  if (idx >= 0) {
+    const evNum = idx + 1;
+    const evFrame = sortedFrames[idx];
+    eventInfoEl.innerHTML =
+      `Event <em>${evNum}</em> / <em>${events.length}</em>&nbsp;&nbsp;In <em>${evFrame.toLocaleString()}</em>`;
+  } else {
+    eventInfoEl.innerHTML = '—';
+  }
+
+  // Orange event-start flash
+  if (eventFrameSet.has(frame)) {
+    eventFlash.style.opacity = '1';
+    clearTimeout(flashTimeout);
+    flashTimeout = setTimeout(() => {
+      eventFlash.style.opacity = '0';
+    }, Math.ceil((2 / fps) * 1000));
+  }
+}
+
+// Polyfill-safe findLastIndex
+function findLastIndex(arr, predicate) {
+  for (let i = arr.length - 1; i >= 0; i--) {
+    if (predicate(arr[i])) return i;
+  }
+  return -1;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Seeking
+// ─────────────────────────────────────────────────────────────────────────────
+function seekFromClientX(clientX) {
+  if (!video.duration) return;
+  const rect = canvas.getBoundingClientRect();
+  const t = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  video.currentTime = t * video.duration;
+  updateUI();
+}
+
+function jumpToNext() {
+  if (!sortedFrames.length || !video.duration) return;
+  const frame = currentFrame();
+  const next  = sortedFrames.find(f => f > frame + 1);
+  if (next !== undefined) {
+    video.currentTime = next / fps;
+    updateUI();
+  }
+}
+
+function jumpToPrev() {
+  if (!sortedFrames.length || !video.duration) return;
+  const frame = currentFrame();
+  const idx   = findLastIndex(sortedFrames, f => f < frame - 1);
+  if (idx >= 0) {
+    video.currentTime = sortedFrames[idx] / fps;
+    updateUI();
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Event Listeners
+// ─────────────────────────────────────────────────────────────────────────────
+
+// File loaders
+document.getElementById('load-video-btn').addEventListener('click', () => {
+  document.getElementById('video-file').click();
+});
+document.getElementById('load-xml-btn').addEventListener('click', () => {
+  document.getElementById('xml-file').click();
+});
+
+document.getElementById('video-file').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  video.src = URL.createObjectURL(file);
+  const nameEl = document.getElementById('video-name');
+  nameEl.textContent = file.name;
+  nameEl.classList.add('loaded');
+  noVideoMsg.style.display = 'none';
+  video.load();
+});
+
+document.getElementById('xml-file').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = evt => {
+    const count = parseXML(evt.target.result);
+    const nameEl = document.getElementById('xml-name');
+    nameEl.textContent = file.name;
+    nameEl.classList.add('loaded');
+    eventBadge.textContent = `${count.toLocaleString()} events`;
+    eventBadge.style.display = 'block';
+    drawTimeline();
+  };
+  reader.readAsText(file);
+});
+
+// Video events
+video.addEventListener('timeupdate',    updateUI);
+video.addEventListener('seeked',        updateUI);
+video.addEventListener('loadedmetadata', () => {
+  drawTimeline();
+  timecodeEl.textContent = '00:00:00:00';
+  frameInfoEl.textContent = 'F 0';
+});
+
+// Play / pause
+playBtn.addEventListener('click', () => {
+  video.paused ? video.play() : video.pause();
+});
+video.addEventListener('play',  () => { playBtn.textContent = '⏸'; });
+video.addEventListener('pause', () => { playBtn.textContent = '▶'; });
+video.addEventListener('ended', () => { playBtn.textContent = '▶'; });
+
+// Nav buttons
+document.getElementById('prev-btn').addEventListener('click', jumpToPrev);
+document.getElementById('next-btn').addEventListener('click', jumpToNext);
+
+// Speed buttons
+document.querySelectorAll('.spd-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    video.playbackRate = parseFloat(btn.dataset.speed);
+    document.querySelectorAll('.spd-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  });
+});
+
+// Timeline scrubbing
+tlWrap.addEventListener('mousedown', e => {
+  isDragging = true;
+  seekFromClientX(e.clientX);
+});
+document.addEventListener('mousemove', e => {
+  if (isDragging) seekFromClientX(e.clientX);
+});
+document.addEventListener('mouseup', () => { isDragging = false; });
+
+// Timeline hover tooltip
+tlWrap.addEventListener('mousemove', e => {
+  if (!video.duration) return;
+  const rect  = canvas.getBoundingClientRect();
+  const prog  = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+  const time  = prog * video.duration;
+  const frame = totalFrames ? Math.round(prog * totalFrames) : Math.round(time * fps);
+
+  // Is this position near an event?
+  const nearEvent = sortedFrames.find(f => Math.abs(f - frame) < (totalFrames / canvas.width) * 2);
+
+  const tc = toTC(time);
+  tooltip.textContent = nearEvent !== undefined
+    ? `${tc}  •  Event @ F${nearEvent.toLocaleString()}`
+    : tc;
+  tooltip.style.display = 'block';
+  tooltip.style.left = `${e.clientX - rect.left}px`;
+});
+tlWrap.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
+
+// Keyboard shortcuts
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  switch (e.code) {
+    case 'Space':
+      e.preventDefault();
+      video.paused ? video.play() : video.pause();
+      break;
+    case 'ArrowRight':
+      e.preventDefault();
+      if (e.shiftKey) jumpToNext();
+      else { video.currentTime += 1 / fps; updateUI(); }
+      break;
+    case 'ArrowLeft':
+      e.preventDefault();
+      if (e.shiftKey) jumpToPrev();
+      else { video.currentTime = Math.max(0, video.currentTime - 1 / fps); updateUI(); }
+      break;
+    case 'Period':  // .  → next event
+      if (!e.shiftKey) { e.preventDefault(); jumpToNext(); }
+      break;
+    case 'Comma':   // ,  → prev event
+      if (!e.shiftKey) { e.preventDefault(); jumpToPrev(); }
+      break;
+  }
+});
+
+// Responsive canvas
+new ResizeObserver(resizeCanvas).observe(tlWrap);
+
+// Init
+resizeCanvas();
+</script>
+</body>
+</html>
